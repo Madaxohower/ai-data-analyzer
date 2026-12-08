@@ -1,7 +1,10 @@
+import hashlib
+
 import pandas as pd
 import streamlit as st
+from groq import APIError
 
-from config import AI_API_KEY, MODELS, DEFAULT_MODEL
+from config import GROQ_API_KEY, MODELS, DEFAULT_MODEL
 from core.loader import load_file
 from core.analyzer import stream_response, MODES
 from utils.formatter import build_context
@@ -23,46 +26,106 @@ SUGGESTED_PROMPTS = [
 
 st.set_page_config(page_title="Groq Data Analyzer", page_icon="📊", layout="wide")
 
-if not AI_API_KEY:
-    st.error("AI_API_KEY not found. Copy .env.example to .env and add your key.")
+st.markdown(
+    """
+    <style>
+    .block-container { max-width: 1440px; padding-top: 2rem; padding-bottom: 3rem; }
+    [data-testid="stSidebar"] { border-right: 1px solid rgba(120, 130, 150, .18); }
+    .app-hero {
+        padding: 1.5rem 1.75rem;
+        margin-bottom: 1.5rem;
+        border: 1px solid rgba(120, 130, 150, .22);
+        border-radius: 18px;
+        background: linear-gradient(120deg, rgba(43, 108, 176, .12), rgba(90, 103, 216, .06));
+    }
+    .app-hero h1 { margin: 0 0 .35rem; font-size: 2rem; }
+    .app-hero p { margin: 0; color: #718096; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+if not GROQ_API_KEY:
+    st.error("Groq API key not found. Add GROQ_API_KEY to your .env file or Streamlit secrets.")
+    st.code("GROQ_API_KEY=your_groq_api_key_here", language="text")
     st.stop()
+
+for key, default in (
+    ("messages", []),
+    ("pending_prompt", None),
+):
+    if key not in st.session_state:
+        st.session_state[key] = default
+
+
+def _clear_dataset() -> None:
+    for key in ("df", "context", "data_profile", "filename", "dataset_fingerprint"):
+        st.session_state.pop(key, None)
+
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.title("📊 Groq Data Analyzer")
-    st.caption("AI-powered data analysis")
+    st.title("📊 Data Analyzer")
+    st.caption("Explore your data with AI")
 
     uploaded = st.file_uploader(
-        "Upload Dataset",
+        "Upload a dataset",
         type=["csv", "xlsx", "xls", "json"],
-        help="Supports CSV, Excel, and JSON",
+        help="CSV, Excel, or JSON files",
     )
     if uploaded:
-        try:
-            df = load_file(uploaded)
-            st.session_state.update({
-                "df": df,
-                "context": build_context(df),
-                "data_profile": profile(df),
-                "messages": [],
-                "filename": uploaded.name,
-            })
-            st.success(f"{df.shape[0]:,} rows × {df.shape[1]} columns loaded.")
-        except Exception as exc:
-            st.error(str(exc))
+        fingerprint = hashlib.sha256(
+            uploaded.name.encode("utf-8") + b"\0" + uploaded.getvalue()
+        ).hexdigest()
+        if fingerprint != st.session_state.get("dataset_fingerprint"):
+            try:
+                with st.spinner("Loading and profiling dataset..."):
+                    df = load_file(uploaded)
+                    data_profile = profile(df)
+                    context = build_context(df)
+            except (ValueError, UnicodeDecodeError, OSError, ImportError) as exc:
+                _clear_dataset()
+                st.error(f"Could not load {uploaded.name}: {exc}")
+            else:
+                st.session_state.update(
+                    {
+                        "df": df,
+                        "context": context,
+                        "data_profile": data_profile,
+                        "messages": [],
+                        "filename": uploaded.name,
+                        "dataset_fingerprint": fingerprint,
+                    }
+                )
+                st.success(f"{df.shape[0]:,} rows × {df.shape[1]} columns loaded.")
+    elif st.session_state.get("dataset_fingerprint"):
+        _clear_dataset()
 
     st.divider()
 
-    selected_model = st.selectbox("Model", list(MODELS.keys()))
+    model_names = list(MODELS)
+    default_model = next(
+        (name for name, model in MODELS.items() if model == DEFAULT_MODEL),
+        model_names[0],
+    )
+    selected_model = st.selectbox(
+        "Model",
+        model_names,
+        index=model_names.index(default_model),
+    )
     selected_mode = st.selectbox(
         "Mode",
         list(MODES.keys()),
-        help="Analyst: insights  |  Code Gen: Python code  |  Cleaner: data quality",
+        help="Choose insights, Python code, or data quality recommendations.",
+    )
+    st.caption(
+        "Dataset summaries and sampled rows are sent to Groq when you ask a "
+        "question. Avoid uploading sensitive data."
     )
     st.divider()
 
     if st.session_state.get("messages"):
-        if st.button("Clear Chat", width="stretch"):
+        if st.button("Clear Chat", use_container_width=True):
             st.session_state["messages"] = []
             st.rerun()
 
@@ -75,26 +138,45 @@ with st.sidebar:
             data=chat_export,
             file_name="chat_export.txt",
             mime="text/plain",
-            width="stretch",
+            use_container_width=True,
         )
 
 # ── Session init ──────────────────────────────────────────────────────────────
-if "messages" not in st.session_state:
-    st.session_state["messages"] = []
-
 if "df" not in st.session_state:
-    st.info("👈 Upload a dataset from the sidebar to get started.")
+    st.markdown(
+        """
+        <div class="app-hero">
+            <h1>Groq Data Analyzer</h1>
+            <p>Turn raw data into clear insights, visualizations, and practical next steps.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.info("Upload a CSV, Excel, or JSON dataset from the sidebar to get started.")
     st.stop()
 
 df: pd.DataFrame = st.session_state["df"]
 data_profile: DataProfile = st.session_state["data_profile"]
 
-# cast mixed-type object columns to string so Arrow serialization never fails
 def _safe_display(frame: pd.DataFrame) -> pd.DataFrame:
     obj_cols = frame.select_dtypes(include=["object", "str"]).columns
-    return frame.astype({c: str for c in obj_cols})
+    safe_frame = frame.copy()
+    for column in obj_cols:
+        safe_frame[column] = safe_frame[column].astype("string")
+    return safe_frame
+
 
 # ── Tabs ──────────────────────────────────────────────────────────────────────
+st.markdown(
+    f"""
+    <div class="app-hero">
+        <h1>Groq Data Analyzer</h1>
+        <p>Currently exploring <strong>{st.session_state.get('filename', 'your dataset')}</strong>.
+        Ask a question, inspect visual patterns, or review column quality.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 tab_chat, tab_viz, tab_profile = st.tabs(["💬 Chat", "📈 Visualize", "🔍 Profile"])
 
 # ── Chat Tab ──────────────────────────────────────────────────────────────────
@@ -105,16 +187,18 @@ with tab_chat:
     c3.metric("Missing", int(df.isnull().sum().sum()))
     c4.metric("Duplicates", data_profile.duplicate_rows)
 
-    with st.expander("Data Preview", expanded=False):
-        st.dataframe(_safe_display(df.head(10)), width="stretch")
+    with st.expander("Data preview", expanded=False):
+        st.dataframe(_safe_display(df.head(10)), use_container_width=True)
 
-    st.divider()
-    st.caption("Quick prompts — click to run:")
-
-    cols = st.columns(len(SUGGESTED_PROMPTS))
-    for i, text in enumerate(SUGGESTED_PROMPTS):
-        if cols[i].button(text[:28] + "…", key=f"sp_{i}", width="stretch"):
-            st.session_state["pending_prompt"] = text
+    with st.expander("Suggested questions"):
+        prompt_columns = st.columns(2)
+        for i, text in enumerate(SUGGESTED_PROMPTS):
+            if prompt_columns[i % 2].button(
+                text,
+                key=f"sp_{i}",
+                use_container_width=True,
+            ):
+                st.session_state["pending_prompt"] = text
 
     st.divider()
 
@@ -122,7 +206,7 @@ with tab_chat:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    user_input = st.chat_input("Ask anything about your data...")
+    user_input = st.chat_input("Ask a question about your data...")
     prompt = st.session_state.pop("pending_prompt", None) or user_input
 
     if prompt:
@@ -131,18 +215,21 @@ with tab_chat:
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            response = st.write_stream(
-                stream_response(
-                    data_context=st.session_state["context"],
-                    messages=st.session_state["messages"],
-                    model=MODELS[selected_model],
-                    mode=selected_mode,
+            try:
+                response = st.write_stream(
+                    stream_response(
+                        data_context=st.session_state["context"],
+                        messages=st.session_state["messages"],
+                        model=MODELS[selected_model],
+                        mode=selected_mode,
+                    )
                 )
-            )
-
-        st.session_state["messages"].append(
-            {"role": "assistant", "content": response}
-        )
+            except APIError as exc:
+                st.error(f"Groq request failed: {exc}")
+            else:
+                st.session_state["messages"].append(
+                    {"role": "assistant", "content": response}
+                )
 
 # ── Visualize Tab ─────────────────────────────────────────────────────────────
 with tab_viz:
@@ -152,18 +239,18 @@ with tab_viz:
         if data_profile.numeric_cols:
             st.plotly_chart(
                 numeric_distributions(df, data_profile.numeric_cols),
-                width="stretch",
+                use_container_width=True,
             )
 
         if len(data_profile.numeric_cols) >= 2:
             st.plotly_chart(
                 correlation_heatmap(df, data_profile.numeric_cols),
-                width="stretch",
+                use_container_width=True,
             )
 
     missing_fig = missing_values_chart(df)
     if missing_fig:
-        st.plotly_chart(missing_fig, width="stretch")
+        st.plotly_chart(missing_fig, use_container_width=True)
     else:
         st.success("No missing values found.")
 
@@ -171,11 +258,11 @@ with tab_viz:
         st.subheader("Category Distribution")
         selected_cat = st.selectbox(
             "Select column",
-            data_profile.categorical_cols
+            data_profile.categorical_cols,
         )
         st.plotly_chart(
             top_categories(df, selected_cat),
-            width="stretch"
+            use_container_width=True,
         )
 
 # ── Profile Tab ───────────────────────────────────────────────────────────────
@@ -197,6 +284,6 @@ with tab_profile:
 
     st.dataframe(
         pd.DataFrame(profile_rows),
-        width="stretch",
+        use_container_width=True,
         hide_index=True,
     )

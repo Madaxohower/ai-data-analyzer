@@ -12,4 +12,11 @@ def load_file(file) -> pd.DataFrame:
     }
     if ext not in loaders:
         raise ValueError(f"Unsupported file type '{ext}'. Use CSV, Excel, or JSON.")
-    return loaders[ext](file)
+    try:
+        df = loaders[ext](file)
+    except pd.errors.EmptyDataError as exc:
+        raise ValueError("The uploaded file contains no readable data.") from exc
+
+    if df.empty:
+        raise ValueError("The uploaded file contains no data rows.")
+    return df

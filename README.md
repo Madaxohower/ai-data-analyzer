@@ -1,4 +1,4 @@
-# AI Data Analyzer
+# Groq Data Analyzer
 
 An AI-powered data analysis web application built with Streamlit and Groq. Upload any CSV, Excel, or JSON dataset and interact with it using natural language — get instant insights, visualizations, and data quality reports.
 
@@ -8,7 +8,7 @@ An AI-powered data analysis web application built with Streamlit and Groq. Uploa
 
 - **Natural Language Analysis** — Ask questions about your data in plain English; responses stream in real time
 - **3 AI Modes** — Switch between Analyst (insights), Code Gen (Python code), and Cleaner (data quality fixes)
-- **3 Groq Models** — LLaMA 3.3 70B, LLaMA 3.1 8B Instant, Mixtral 8x7B
+- **3 Groq Models** — GPT-OSS 120B, GPT-OSS 20B, and Qwen 3.6 27B
 - **Interactive Visualizations** — Auto-generated histograms, correlation heatmap, missing values chart, and category distributions powered by Plotly
 - **Column Profiler** — Per-column breakdown of data types, null rates, unique counts, and sample values
 - **Quick Prompts** — One-click suggested analyses
@@ -20,7 +20,7 @@ An AI-powered data analysis web application built with Streamlit and Groq. Uploa
 ## Project Structure
 
 ```
-ai_data_analyzer/
+ai-data-analyzer/
 ├── main.py              # Streamlit app — UI, tabs, chat loop
 ├── config.py            # API key, model list, settings
 ├── requirements.txt     # Python dependencies
@@ -62,15 +62,18 @@ pip install -r requirements.txt
 
 ### 4. Set up your API key
 
-Copy `.env.example` to `.env` and add your APIkey
+Copy `.env.example` to `.env` and add your [Groq API key](https://console.groq.com/keys):
 
 ```bash
 cp .env.example .env
 ```
 
 ```env
-AI_API_KEY=your_ai_api_key_here
+GROQ_API_KEY=your_groq_api_key_here
 ```
+
+The app also accepts the legacy `AI_API_KEY` variable, but `GROQ_API_KEY` is recommended.
+
 ### 5. Run the app
 
 ```bash
@@ -109,7 +112,7 @@ Generate Python code for exploratory data analysis
 4. Under **Advanced settings → Secrets**, add:
 
 ```toml
-AI_API_KEY = YOUR_API_KEY
+GROQ_API_KEY = "your_groq_api_key_here"
 ```
 
 5. Click **Deploy** — the app will be live in under a minute
@@ -127,3 +130,7 @@ AI_API_KEY = YOUR_API_KEY
 | [Python-dotenv](https://pypi.org/project/python-dotenv/) | Local environment variables |
 
 ---
+
+## License
+
+MIT

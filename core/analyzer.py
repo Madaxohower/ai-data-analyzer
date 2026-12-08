@@ -1,8 +1,6 @@
 from typing import Generator
 from groq import Groq
-from config import AI_API_KEY, DEFAULT_MODEL, MAX_TOKENS
-
-client = Groq(api_key=AI_API_KEY)
+from config import GROQ_API_KEY, DEFAULT_MODEL, MAX_TOKENS
 
 MODES: dict[str, str] = {
     "Analyst": (
@@ -16,7 +14,7 @@ MODES: dict[str, str] = {
         "add a short comment explaining each step."
     ),
 
- "Cleaner": (
+    "Cleaner": (
         "You are a data quality expert. Analyze the dataset for missing values, "
         "duplicates, outliers, and inconsistent formatting. Provide specific, "
         "prioritized recommendations with pandas code snippets."
@@ -29,6 +27,10 @@ def stream_response(
     model: str = DEFAULT_MODEL,
     mode: str = "Analyst",
 ) -> Generator[str, None, None]:
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is not configured.")
+
+    client = Groq(api_key=GROQ_API_KEY)
     system = MODES.get(mode, MODES["Analyst"])
     full_messages = [
         {"role": "system", "content": f"{system}\n\nDataset:\n{data_context}"},
@@ -41,6 +43,5 @@ def stream_response(
         stream=True,
     )
     for chunk in stream:
-        token = chunk.choices[0].delta.content
-        if token:
+        if chunk.choices and (token := chunk.choices[0].delta.content):
             yield token
