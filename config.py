@@ -1,22 +1,11 @@
 import os
-import streamlit as st
 from dotenv import load_dotenv
-from streamlit.errors import StreamlitSecretNotFoundError
 
 load_dotenv()
 
-def _streamlit_secret(name: str) -> str:
-    try:
-        return str(st.secrets.get(name, "")).strip()
-    except StreamlitSecretNotFoundError:
-        return ""
-
-
 GROQ_API_KEY = (
     os.getenv("GROQ_API_KEY", "").strip()
-    or _streamlit_secret("GROQ_API_KEY")
     or os.getenv("AI_API_KEY", "").strip()
-    or _streamlit_secret("AI_API_KEY")
 )
 
 MODELS: dict[str, str] = {

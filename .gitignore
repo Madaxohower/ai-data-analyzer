@@ -21,3 +21,6 @@ Thumbs.db
 # Exported files
 *.csv
 *.xlsx
+
+# Local document index and text
+knowledge_store/

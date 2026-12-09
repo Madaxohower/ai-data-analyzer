@@ -1,6 +1,6 @@
-# Groq Data Analyzer
+# InsightHub
 
-An AI-powered data analysis web application built with Streamlit and Groq. Upload any CSV, Excel, or JSON dataset and interact with it using natural language — get instant insights, visualizations, and data quality reports.
+A professional business knowledge and data web application built with FastAPI and a custom HTML, CSS, and JavaScript interface. Ask grounded questions about company documents, analyze CSV/Excel/JSON data, inspect charts and data quality, all in one workspace.
 
 ---
 
@@ -9,11 +9,12 @@ An AI-powered data analysis web application built with Streamlit and Groq. Uploa
 - **Natural Language Analysis** — Ask questions about your data in plain English; responses stream in real time
 - **3 AI Modes** — Switch between Analyst (insights), Code Gen (Python code), and Cleaner (data quality fixes)
 - **3 Groq Models** — GPT-OSS 120B, GPT-OSS 20B, and Qwen 3.6 27B
-- **Interactive Visualizations** — Auto-generated histograms, correlation heatmap, missing values chart, and category distributions powered by Plotly
+- **Business data visuals** — Custom SVG trend lines, category distributions, missing-value summaries, and table previews
 - **Column Profiler** — Per-column breakdown of data types, null rates, unique counts, and sample values
 - **Quick Prompts** — One-click suggested analyses
-- **Export Chat** — Download the full conversation as a `.txt` file
-- **Streamlit Cloud Ready** — Deploys in minutes with secret management support
+- **Business document search (RAG)** — Index PDF, DOCX, Markdown, and text files, then ask questions answered from retrieved passages with file/page citations
+- **Local NLP retrieval** — A TF-IDF sparse-vector index ranks relevant passages locally and persists them in SQLite
+- **Custom responsive UI** — FastAPI serves a responsive frontend without Streamlit
 
 ---
 
@@ -21,18 +22,25 @@ An AI-powered data analysis web application built with Streamlit and Groq. Uploa
 
 ```
 ai-data-analyzer/
-├── main.py              # Streamlit app — UI, tabs, chat loop
-├── config.py            # API key, model list, settings
-├── requirements.txt     # Python dependencies
-├── .env.example         # Environment variable template
-├── .gitignore
+├── main.py                 # FastAPI app and JSON API
+├── config.py               # API key and model configuration
+├── requirements.txt
+├── web/
+│   ├── index.html          # Application interface
+│   ├── styles.css          # Responsive professional styling
+│   └── app.js              # Browser-side API and UI behavior
 ├── core/
-│   ├── loader.py        # File ingestion (CSV, Excel, JSON)
-│   └── analyzer.py      # Groq API streaming + AI modes
-└── utils/
-    ├── formatter.py     # DataFrame → prompt context builder
-    ├── profiler.py      # Smart column profiling (dataclasses)
-    └── visualizer.py    # Plotly chart generators
+│   ├── loader.py           # CSV, Excel, and JSON ingestion
+│   ├── analyzer.py         # Groq API calls and analysis modes
+│   └── knowledge.py        # Document extraction, TF-IDF retrieval, and RAG
+├── utils/
+│   ├── formatter.py        # Dataset context for AI prompts
+│   ├── profiler.py         # Column and dataset profiling
+│   └── visualizer.py       # Plotly chart generation
+└── tests/
+    ├── test_api.py
+    ├── test_loader.py
+    └── test_knowledge.py
 ```
 
 ---
@@ -46,12 +54,22 @@ git clone https://github.com/Madaxohower/ai-data-analyzer.git
 cd ai-data-analyzer
 ```
 
-### 2. Create a virtual environment
+### 2. Create and activate a virtual environment
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-source .venv/bin/activate     # macOS / Linux
+```
+
+Activate it in PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Or on macOS/Linux:
+
+```bash
+source .venv/bin/activate
 ```
 
 ### 3. Install dependencies
@@ -60,37 +78,50 @@ source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
 ```
 
-### 4. Set up your API key
+### 4. Configure your API key
 
-Copy `.env.example` to `.env` and add your [Groq API key](https://console.groq.com/keys):
+Copy `.env.example` to `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On macOS/Linux:
 
 ```bash
 cp .env.example .env
 ```
 
-```env
+Add your [Groq API key](https://console.groq.com/keys) to `.env`:
+
+```text
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-The app also accepts the legacy `AI_API_KEY` variable, but `GROQ_API_KEY` is recommended.
+`AI_API_KEY` is also accepted for compatibility, but `GROQ_API_KEY` is recommended. Never commit your `.env` file or share your API key.
 
-### 5. Run the app
+### 5. Run the web application
 
-```bash
-streamlit run main.py
+```powershell
+python -m uvicorn main:app --reload
 ```
 
-Open [http://localhost:8501](http://localhost:8501) in your browser.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. The FastAPI JSON endpoints are documented at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
 
 ---
 
 ## Usage
 
-1. **Upload** a CSV, Excel, or JSON file from the sidebar
-2. **Select** a model and analysis mode
-3. **Ask** a question or click a quick prompt
-4. Switch to the **Visualize** tab for auto-generated charts
-5. Switch to the **Profile** tab for a full column breakdown
+1. Open **Data workspace** and upload a CSV, Excel, or JSON file for analysis.
+2. Open **Knowledge base**, upload PDF, DOCX, Markdown, or text documents, then select **Index documents**.
+3. Ask a question in the Knowledge chat; answers cite the source filename and page.
+4. Use the data analyst chat, visual summaries, and column profile for dataset insights.
+
+Example company use: index HR policies and operating procedures, then ask policy questions with citations; upload a sales export to inspect trends and data-quality issues.
+
+> **Data privacy:** Document text and the search index remain in the local `knowledge_store` directory. Retrieved passages and chat history, plus dataset context in Data chat, are sent to Groq when asking questions. Do not upload confidential or personal data. This single-user portfolio app does not provide authentication or tenant isolation.
+
+The SQLite search index persists locally in `knowledge_store/`. This lightweight TF-IDF retriever is designed for a portfolio/demo workspace; larger company deployments should use a managed vector database, access controls, and tenant isolation.
 
 ### Example Prompts
 
@@ -104,18 +135,19 @@ Generate Python code for exploratory data analysis
 
 ---
 
-## Deployment (Streamlit Cloud)
+## Run the Tests
 
-1. Push the project to a **public GitHub repository**
-2. Go to [share.streamlit.io](https://share.streamlit.io) and connect your repo
-3. Set the main file path to `main.py`
-4. Under **Advanced settings → Secrets**, add:
+From the project directory, run:
 
-```toml
-GROQ_API_KEY = "your_groq_api_key_here"
+```bash
+python -m unittest discover -s tests
 ```
 
-5. Click **Deploy** — the app will be live in under a minute
+---
+
+## Deployment
+
+Run behind a production ASGI server or reverse proxy and configure `GROQ_API_KEY` through the host's secret manager. The included app is designed as a local, single-user portfolio project; add authentication, HTTPS, tenant isolation, and persistent database management before exposing it to a company or the public internet.
 
 ---
 
@@ -123,11 +155,14 @@ GROQ_API_KEY = "your_groq_api_key_here"
 
 | Tool | Purpose |
 |---|---|
-| [Streamlit](https://streamlit.io) | Web UI framework |
+| [FastAPI](https://fastapi.tiangolo.com/) | JSON API and static web server |
+| HTML, CSS, JavaScript | Responsive browser interface |
 | [Groq](https://groq.com) | LLM inference API |
 | [Pandas](https://pandas.pydata.org) | Data loading and processing |
-| [Plotly](https://plotly.com) | Interactive visualizations |
 | [Python-dotenv](https://pypi.org/project/python-dotenv/) | Local environment variables |
+| [SQLite](https://www.sqlite.org/) | Persistent local search index |
+| [pypdf](https://pypdf.readthedocs.io/) | PDF text extraction |
+| [python-docx](https://python-docx.readthedocs.io/) | Word document extraction |
 
 ---
 

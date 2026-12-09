@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <meta name="description" content="A private workspace for company knowledge and business data.">
+    <title>InsightHub — Business intelligence workspace</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#" data-go-page="overview" aria-label="InsightHub home">
+          <span class="brand-mark">i</span>
+          <span class="brand-text">
+            <strong>insighthub</strong>
+            <small>INTELLIGENCE WORKSPACE</small>
+          </span>
+        </a>
+
+        <div class="workspace-switcher">
+          <span class="workspace-avatar">N</span>
+          <span class="workspace-copy">
+            <strong>Northstar workspace</strong>
+            <small>Private environment</small>
+          </span>
+          <span class="switcher-chevron" aria-hidden="true">⌄</span>
+        </div>
+
+        <nav class="navigation" aria-label="Main navigation">
+          <div class="nav-label">WORKSPACE</div>
+          <button class="nav-item active" type="button" data-page="overview">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+            </span>
+            <span>Overview</span>
+          </button>
+          <button class="nav-item" type="button" data-page="knowledge">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8A3 3 0 0 1 5 16.5z"/><path d="M5 16.5A2.5 2.5 0 0 1 7.5 14H19M9 8h6M9 10.8h6"/></svg>
+            </span>
+            <span>Knowledge base</span>
+            <span class="nav-count" id="nav-document-count">0</span>
+          </button>
+          <button class="nav-item" type="button" data-page="data">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 19.5V4.5M4 19.5h16"/><path d="m7 15 3.5-4 3 2 4.5-6"/></svg>
+            </span>
+            <span>Data workspace</span>
+          </button>
+
+          <div class="nav-label nav-label-spaced">PREFERENCES</div>
+          <button class="nav-item" type="button" data-page="settings">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3z"/></svg>
+            </span>
+            <span>Settings</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="privacy-card">
+            <span class="privacy-lock" aria-hidden="true">⌑</span>
+            <div>
+              <strong>Private by design</strong>
+              <small>Files and search index stay local</small>
+            </div>
+          </div>
+          <div class="profile-row">
+            <span class="profile-avatar">V</span>
+            <span class="profile-copy"><strong>Workspace owner</strong><small>Local account</small></span>
+            <span class="profile-menu" aria-hidden="true">···</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-shell">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobile-menu" type="button" aria-label="Open navigation">☰</button>
+          <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-slash">/</span><strong id="breadcrumb-current">Overview</strong></div>
+          <div class="topbar-actions">
+            <label class="model-picker">
+              <span class="model-spark" aria-hidden="true">✦</span>
+              <select id="model-select" aria-label="Choose AI model"></select>
+            </label>
+            <span class="connection-status" id="connection-status"><i></i><span>Connecting</span></span>
+            <button class="top-avatar" type="button" aria-label="Workspace profile">V</button>
+          </div>
+        </header>
+
+        <div class="content-wrap">
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+          <section class="page active" id="page-overview">
+            <div class="page-heading overview-heading">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-line"></span> BUSINESS INTELLIGENCE</div>
+                <h1>Your business,<br><span class="heading-accent">understood.</span></h1>
+                <p class="page-lead">Bring company knowledge and operational data together. Ask better questions, find clear answers.</p>
+              </div>
+              <div class="date-chip"><span class="date-icon">◷</span><span id="current-date">Your workspace today</span></div>
+            </div>
+
+            <div class="welcome-banner">
+              <div class="banner-glow"></div>
+              <div class="banner-copy">
+                <span class="banner-kicker"><span class="sparkle">✦</span> YOUR AI WORKSPACE</span>
+                <h2>Make the next decision<br>with confidence.</h2>
+                <p>Search trusted company documents or uncover the story hidden in your data.</p>
+                <div class="banner-actions">
+                  <button class="button button-light" type="button" data-go-page="knowledge">Explore knowledge <span>→</span></button>
+                  <button class="button button-outline-light" type="button" data-go-page="data">Analyze data</button>
+                </div>
+              </div>
+              <div class="banner-art" aria-hidden="true">
+                <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+                <div class="orbit-core"><span>✦</span></div>
+                <span class="orbit-node node-a">RAG</span><span class="orbit-node node-b">NLP</span><span class="orbit-node node-c">AI</span>
+              </div>
+            </div>
+
+            <div class="section-title-row">
+              <div><div class="section-kicker">YOUR WORKSPACE</div><h2>At a glance</h2></div>
+              <span class="muted-small">Updated just now</span>
+            </div>
+            <div class="metric-grid">
+              <article class="metric-card">
+                <div class="metric-top"><span class="metric-icon icon-violet">▤</span><span class="metric-label">Indexed documents</span><span class="metric-trend">LOCAL</span></div>
+                <div class="metric-value" id="overview-doc-count">—</div>
+                <div class="metric-foot">Available to search with citations</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-top"><span class="metric-icon icon-teal">⌗</span><span class="metric-label">Active dataset</span><span class="metric-trend trend-neutral">DATA</span></div>
+                <div class="metric-value metric-value-text" id="overview-dataset-name">No dataset</div>
+                <div class="metric-foot" id="overview-dataset-foot">Upload a file to begin analysis</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-top"><span class="metric-icon icon-amber">◫</span><span class="metric-label">Rows available</span><span class="metric-trend trend-neutral">ROWS</span></div>
+                <div class="metric-value" id="overview-row-count">—</div>
+                <div class="metric-foot">In your active dataset</div>
+              </article>
+            </div>
+
+            <div class="section-title-row section-title-spaced">
+              <div><div class="section-kicker">GET STARTED</div><h2>Choose your next step</h2></div>
+            </div>
+            <div class="action-grid">
+              <button class="action-card" type="button" data-go-page="knowledge">
+                <span class="action-icon action-icon-purple">
+                  <svg viewBox="0 0 24 24"><path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8A3 3 0 0 1 5 16.5z"/><path d="M5 16.5A2.5 2.5 0 0 1 7.5 14H19"/></svg>
+                </span>
+                <span class="action-card-copy"><strong>Ask your company knowledge</strong><small>Find answers across policies, reports, and handbooks.</small></span>
+                <span class="action-arrow">↗</span>
+              </button>
+              <button class="action-card" type="button" data-go-page="data">
+                <span class="action-icon action-icon-blue">
+                  <svg viewBox="0 0 24 24"><path d="M4 19.5V4.5M4 19.5h16"/><path d="m7 15 3.5-4 3 2 4.5-6"/></svg>
+                </span>
+                <span class="action-card-copy"><strong>Explore a business dataset</strong><small>Ask questions, inspect data quality, and spot trends.</small></span>
+                <span class="action-arrow">↗</span>
+              </button>
+            </div>
+
+            <div class="section-title-row section-title-spaced">
+              <div><div class="section-kicker">KNOWLEDGE BASE</div><h2>Recently indexed</h2></div>
+              <button class="text-button" type="button" data-go-page="knowledge">View all <span>→</span></button>
+            </div>
+            <div class="recent-documents panel" id="overview-documents">
+              <div class="empty-inline"><span class="empty-icon">▤</span><span>No documents indexed yet. Add your first company document to get started.</span></div>
+            </div>
+          </section>
+
+          <section class="page" id="page-knowledge">
+            <div class="page-heading compact-heading">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-line"></span> COMPANY KNOWLEDGE</div>
+                <h1>Knowledge base</h1>
+                <p class="page-lead">Search your trusted documents and get answers with clear source citations.</p>
+              </div>
+              <span class="local-badge"><i></i> LOCAL DOCUMENT INDEX</span>
+            </div>
+
+            <div class="knowledge-layout">
+              <div class="knowledge-left">
+                <section class="panel upload-panel">
+                  <div class="panel-heading">
+                    <div><span class="panel-overline">BUILD YOUR LIBRARY</span><h2>Add documents</h2></div>
+                    <span class="panel-heading-icon">＋</span>
+                  </div>
+                  <p class="panel-description">Add company policies, operating manuals, reports, or other reference material.</p>
+                  <label class="dropzone" id="document-dropzone" for="document-input">
+                    <input id="document-input" type="file" accept=".pdf,.docx,.txt,.md" multiple>
+                    <span class="drop-icon">
+                      <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+                    </span>
+                    <strong>Drop files here or <em>browse</em></strong>
+                    <small>PDF, DOCX, TXT, or Markdown · up to 20 MB each</small>
+                    <span class="selected-files" id="selected-documents">No files selected</span>
+                  </label>
+                  <button class="button button-primary full-button" type="button" id="index-documents" disabled>
+                    <span>Index documents</span><span aria-hidden="true">→</span>
+                  </button>
+                  <p class="privacy-caption"><span class="small-lock">⌑</span> Documents and the search index remain on this device.</p>
+                </section>
+
+                <section class="panel library-panel">
+                  <div class="panel-heading">
+                    <div><span class="panel-overline">YOUR SOURCES</span><h2>Indexed documents <span class="count-pill" id="document-count-pill">0</span></h2></div>
+                    <button class="icon-button" id="refresh-documents" type="button" aria-label="Refresh documents">↻</button>
+                  </div>
+                  <div class="document-list" id="document-list">
+                    <div class="empty-inline"><span>No indexed files yet.</span></div>
+                  </div>
+                </section>
+              </div>
+
+              <section class="panel knowledge-chat-panel">
+                <div class="chat-panel-heading">
+                  <div class="assistant-identity"><span class="assistant-mark">✦</span><span><strong>Knowledge assistant</strong><small>Grounded in your documents</small></span></div>
+                  <span class="online-label"><i></i> READY</span>
+                </div>
+                <div class="knowledge-intro" id="knowledge-intro">
+                  <div class="intro-art"><span>✦</span></div>
+                  <h2>What would you like<br>to know?</h2>
+                  <p>Ask a question about your indexed company documents. Answers include the source file and page.</p>
+                  <div class="suggestion-list">
+                    <button class="suggestion" type="button" data-question="What are the key policies I should know about?">What are the key policies I should know about?<span>↗</span></button>
+                    <button class="suggestion" type="button" data-question="Summarize the main points in the latest report.">Summarize the main points in the latest report.<span>↗</span></button>
+                  </div>
+                </div>
+                <div class="chat-messages" id="knowledge-messages" aria-live="polite"></div>
+                <form class="chat-composer" id="knowledge-form">
+                  <textarea id="knowledge-question" rows="1" placeholder="Ask a question about your documents…" aria-label="Question about documents"></textarea>
+                  <div class="composer-footer"><span class="composer-note"><span>✦</span> AI can make mistakes. Verify important details.</span><button class="send-button" type="submit" aria-label="Send question">↑</button></div>
+                </form>
+              </section>
+            </div>
+          </section>
+
+          <section class="page" id="page-data">
+            <div class="page-heading compact-heading">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-line"></span> DATA INTELLIGENCE</div>
+                <h1>Data workspace</h1>
+                <p class="page-lead">Upload a business dataset to reveal patterns, data quality issues, and practical insights.</p>
+              </div>
+              <label class="button button-primary upload-compact" for="dataset-input">＋ Upload dataset</label>
+            </div>
+            <input id="dataset-input" class="visually-hidden" type="file" accept=".csv,.xlsx,.xls,.json">
+
+            <section class="dataset-empty panel" id="dataset-empty">
+              <span class="dataset-empty-icon">
+                <svg viewBox="0 0 24 24"><path d="M4 5.5C4 4.1 7.6 3 12 3s8 1.1 8 2.5v13c0 1.4-3.6 2.5-8 2.5s-8-1.1-8-2.5z"/><path d="M4 5.5C4 6.9 7.6 8 12 8s8-1.1 8-2.5M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></svg>
+              </span>
+              <h2>Start with your business data</h2>
+              <p>Upload a CSV, Excel, or JSON file. Your data stays in this local session while you explore it.</p>
+              <label class="button button-primary" for="dataset-input">Choose a dataset <span>→</span></label>
+              <small>CSV, XLSX, XLS, JSON · up to 20 MB</small>
+            </section>
+
+            <div class="dataset-dashboard hidden" id="dataset-dashboard">
+              <div class="dataset-filebar panel">
+                <span class="file-type-mark">CSV</span>
+                <div class="dataset-file-copy"><strong id="dataset-filename">Dataset</strong><small id="dataset-meta">Ready to explore</small></div>
+                <button class="text-button" id="replace-dataset" type="button">Replace file <span>↗</span></button>
+              </div>
+              <div class="metric-grid data-metrics">
+                <article class="metric-card"><div class="metric-top"><span class="metric-icon icon-violet">⌗</span><span class="metric-label">Total rows</span></div><div class="metric-value" id="data-row-count">0</div><div class="metric-foot">Records in this dataset</div></article>
+                <article class="metric-card"><div class="metric-top"><span class="metric-icon icon-teal">▦</span><span class="metric-label">Columns</span></div><div class="metric-value" id="data-column-count">0</div><div class="metric-foot">Fields available to analyze</div></article>
+                <article class="metric-card"><div class="metric-top"><span class="metric-icon icon-amber">◌</span><span class="metric-label">Missing values</span></div><div class="metric-value" id="data-missing-count">0</div><div class="metric-foot">Cells that may need attention</div></article>
+                <article class="metric-card"><div class="metric-top"><span class="metric-icon icon-rose">⧉</span><span class="metric-label">Duplicate rows</span></div><div class="metric-value" id="data-duplicate-count">0</div><div class="metric-foot">Repeated records detected</div></article>
+              </div>
+              <div class="data-content-grid">
+                <div class="data-main-column">
+                  <section class="panel chart-panel">
+                    <div class="panel-heading"><div><span class="panel-overline">EXPLORE</span><h2>Data patterns</h2></div><span class="neutral-pill">AUTO-GENERATED</span></div>
+                    <div class="chart-grid" id="chart-grid"><div class="chart-empty">Upload data to see visual summaries.</div></div>
+                  </section>
+                  <section class="panel table-panel">
+                    <div class="panel-heading"><div><span class="panel-overline">STRUCTURE</span><h2>Column profile</h2></div></div>
+                    <div class="table-scroll"><table><thead><tr><th>Column</th><th>Type</th><th>Missing</th><th>Unique</th><th>Sample values</th></tr></thead><tbody id="profile-table"></tbody></table></div>
+                  </section>
+                  <section class="panel table-panel">
+                    <div class="panel-heading"><div><span class="panel-overline">SAMPLE</span><h2>Data preview</h2></div><span class="muted-small">First 12 rows</span></div>
+                    <div class="table-scroll"><table><thead id="preview-head"></thead><tbody id="preview-body"></tbody></table></div>
+                  </section>
+                </div>
+                <section class="panel data-chat-panel">
+                  <div class="chat-panel-heading">
+                    <div class="assistant-identity"><span class="assistant-mark assistant-mark-blue">✦</span><span><strong>Data analyst</strong><small>Ask questions in plain language</small></span></div>
+                    <select class="mode-select" id="analysis-mode" aria-label="Analysis mode"><option>Analyst</option><option>Cleaner</option><option>Code Gen</option></select>
+                  </div>
+                  <div class="data-chat-intro" id="data-chat-intro">
+                    <span class="mini-spark">✦</span><h3>Let’s explore your data.</h3>
+                    <p>Ask for trends, anomalies, data quality advice, or a plain-language summary.</p>
+                    <button class="suggestion data-suggestion" type="button" data-data-question="Summarize this dataset and highlight key insights.">Summarize this dataset<span>↗</span></button>
+                    <button class="suggestion data-suggestion" type="button" data-data-question="Identify data quality issues and suggest fixes.">Find data quality issues<span>↗</span></button>
+                  </div>
+                  <div class="chat-messages data-chat-messages" id="data-messages" aria-live="polite"></div>
+                  <form class="chat-composer data-composer" id="data-form">
+                    <textarea id="data-question" rows="1" placeholder="Ask something about your data…" aria-label="Question about dataset"></textarea>
+                    <div class="composer-footer"><span class="composer-note"><span>✦</span> Dataset context is sent to Groq.</span><button class="send-button" type="submit" aria-label="Send question">↑</button></div>
+                  </form>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <section class="page" id="page-settings">
+            <div class="page-heading compact-heading">
+              <div><div class="eyebrow"><span class="eyebrow-line"></span> PREFERENCES</div><h1>Settings</h1><p class="page-lead">Review how this workspace handles your documents and AI requests.</p></div>
+            </div>
+            <section class="panel settings-panel">
+              <div class="settings-row"><div><strong>Local document index</strong><p>Document text and the TF-IDF search index are stored in the local knowledge_store folder.</p></div><span class="settings-state"><i></i> Enabled</span></div>
+              <div class="settings-row"><div><strong>AI answer provider</strong><p>Retrieved passages, chat history, and dataset context are sent to Groq for generation.</p></div><span class="settings-state" id="settings-ai-status"><i></i> Checking</span></div>
+              <div class="settings-warning"><strong>Prototype workspace</strong><p>This local portfolio app does not include sign-in, user roles, or organization-level data isolation. Do not use it with confidential company data.</p></div>
+            </section>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

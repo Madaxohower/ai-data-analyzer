@@ -1,289 +1,342 @@
-import hashlib
+from __future__ import annotations
+
+import math
+import sqlite3
+from io import BytesIO
+from pathlib import Path, PurePosixPath
+from typing import Literal
 
 import pandas as pd
-import streamlit as st
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from groq import APIError
+from pydantic import BaseModel, Field
 
-from config import GROQ_API_KEY, MODELS, DEFAULT_MODEL
+from config import DEFAULT_MODEL, GROQ_API_KEY, MODELS
+from core.analyzer import MODES, stream_response
+from core.knowledge import (
+    MAX_FILE_BYTES,
+    index_documents,
+    list_indexed_documents,
+    retrieve_documents,
+)
 from core.loader import load_file
-from core.analyzer import stream_response, MODES
 from utils.formatter import build_context
-from utils.profiler import profile, DataProfile
-from utils.visualizer import (
-    numeric_distributions,
-    correlation_heatmap,
-    missing_values_chart,
-    top_categories,
-)
+from utils.profiler import profile
 
-SUGGESTED_PROMPTS = [
-    "Summarize this dataset and highlight key insights",
-    "Identify data quality issues and suggest fixes",
-    "What are the strongest correlations in this data?",
-    "Identify outliers and anomalies",
-    "Generate Python code for exploratory data analysis",
-]
+ROOT_DIR = Path(__file__).resolve().parent
+WEB_DIR = ROOT_DIR / "web"
+MAX_DATASET_BYTES = 20 * 1024 * 1024
+MAX_DOCUMENT_COUNT = 12
+SUPPORTED_DATA_MODES = ("Analyst", "Code Gen", "Cleaner")
+SUPPORTED_MODELS = set(MODELS.values())
 
-st.set_page_config(page_title="Groq Data Analyzer", page_icon="📊", layout="wide")
+app = FastAPI(title="InsightHub", version="1.0.0")
+app.mount("/assets", StaticFiles(directory=str(WEB_DIR)), name="assets")
 
-st.markdown(
-    """
-    <style>
-    .block-container { max-width: 1440px; padding-top: 2rem; padding-bottom: 3rem; }
-    [data-testid="stSidebar"] { border-right: 1px solid rgba(120, 130, 150, .18); }
-    .app-hero {
-        padding: 1.5rem 1.75rem;
-        margin-bottom: 1.5rem;
-        border: 1px solid rgba(120, 130, 150, .22);
-        border-radius: 18px;
-        background: linear-gradient(120deg, rgba(43, 108, 176, .12), rgba(90, 103, 216, .06));
-    }
-    .app-hero h1 { margin: 0 0 .35rem; font-size: 2rem; }
-    .app-hero p { margin: 0; color: #718096; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-if not GROQ_API_KEY:
-    st.error("Groq API key not found. Add GROQ_API_KEY to your .env file or Streamlit secrets.")
-    st.code("GROQ_API_KEY=your_groq_api_key_here", language="text")
-    st.stop()
-
-for key, default in (
-    ("messages", []),
-    ("pending_prompt", None),
-):
-    if key not in st.session_state:
-        st.session_state[key] = default
+active_dataframe: pd.DataFrame | None = None
+active_filename: str | None = None
 
 
-def _clear_dataset() -> None:
-    for key in ("df", "context", "data_profile", "filename", "dataset_fingerprint"):
-        st.session_state.pop(key, None)
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=6000)
 
 
-# ── Sidebar ───────────────────────────────────────────────────────────────────
-with st.sidebar:
-    st.title("📊 Data Analyzer")
-    st.caption("Explore your data with AI")
+class KnowledgeRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1500)
+    model: str = DEFAULT_MODEL
+    top_k: int = Field(default=4, ge=1, le=8)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
 
-    uploaded = st.file_uploader(
-        "Upload a dataset",
-        type=["csv", "xlsx", "xls", "json"],
-        help="CSV, Excel, or JSON files",
+
+class DataChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1500)
+    model: str = DEFAULT_MODEL
+    mode: Literal["Analyst", "Code Gen", "Cleaner"] = "Analyst"
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20)
+
+
+class MemoryUpload(BytesIO):
+    def __init__(self, name: str, content: bytes):
+        super().__init__(content)
+        self.name = name
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+        "img-src 'self' data:; connect-src 'self'; object-src 'none'; "
+        "base-uri 'self'; frame-ancestors 'none'"
     )
-    if uploaded:
-        fingerprint = hashlib.sha256(
-            uploaded.name.encode("utf-8") + b"\0" + uploaded.getvalue()
-        ).hexdigest()
-        if fingerprint != st.session_state.get("dataset_fingerprint"):
-            try:
-                with st.spinner("Loading and profiling dataset..."):
-                    df = load_file(uploaded)
-                    data_profile = profile(df)
-                    context = build_context(df)
-            except (ValueError, UnicodeDecodeError, OSError, ImportError) as exc:
-                _clear_dataset()
-                st.error(f"Could not load {uploaded.name}: {exc}")
-            else:
-                st.session_state.update(
-                    {
-                        "df": df,
-                        "context": context,
-                        "data_profile": data_profile,
-                        "messages": [],
-                        "filename": uploaded.name,
-                        "dataset_fingerprint": fingerprint,
-                    }
-                )
-                st.success(f"{df.shape[0]:,} rows × {df.shape[1]} columns loaded.")
-    elif st.session_state.get("dataset_fingerprint"):
-        _clear_dataset()
+    return response
 
-    st.divider()
 
-    model_names = list(MODELS)
-    default_model = next(
-        (name for name, model in MODELS.items() if model == DEFAULT_MODEL),
-        model_names[0],
-    )
-    selected_model = st.selectbox(
-        "Model",
-        model_names,
-        index=model_names.index(default_model),
-    )
-    selected_mode = st.selectbox(
-        "Mode",
-        list(MODES.keys()),
-        help="Choose insights, Python code, or data quality recommendations.",
-    )
-    st.caption(
-        "Dataset summaries and sampled rows are sent to Groq when you ask a "
-        "question. Avoid uploading sensitive data."
-    )
-    st.divider()
+def _validate_model(model: str) -> None:
+    if model not in SUPPORTED_MODELS:
+        raise HTTPException(status_code=400, detail="Select a supported model.")
 
-    if st.session_state.get("messages"):
-        if st.button("Clear Chat", use_container_width=True):
-            st.session_state["messages"] = []
-            st.rerun()
 
-        chat_export = "\n\n".join(
-            f"{'You' if m['role'] == 'user' else 'AI'}: {m['content']}"
-            for m in st.session_state["messages"]
+def _safe_filename(filename: str | None) -> str:
+    if not filename:
+        raise HTTPException(status_code=400, detail="The uploaded file has no filename.")
+    name = PurePosixPath(filename.replace("\\", "/")).name
+    if not name or name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="The uploaded filename is invalid.")
+    return name
+
+
+def _run_completion(
+    context: str,
+    question: str,
+    history: list[ChatMessage],
+    model: str,
+    mode: str,
+) -> str:
+    if not GROQ_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="GROQ_API_KEY is not configured. Add it to the .env file.",
         )
-        st.download_button(
-            "Export Chat",
-            data=chat_export,
-            file_name="chat_export.txt",
-            mime="text/plain",
-            use_container_width=True,
-        )
-
-# ── Session init ──────────────────────────────────────────────────────────────
-if "df" not in st.session_state:
-    st.markdown(
-        """
-        <div class="app-hero">
-            <h1>Groq Data Analyzer</h1>
-            <p>Turn raw data into clear insights, visualizations, and practical next steps.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.info("Upload a CSV, Excel, or JSON dataset from the sidebar to get started.")
-    st.stop()
-
-df: pd.DataFrame = st.session_state["df"]
-data_profile: DataProfile = st.session_state["data_profile"]
-
-def _safe_display(frame: pd.DataFrame) -> pd.DataFrame:
-    obj_cols = frame.select_dtypes(include=["object", "str"]).columns
-    safe_frame = frame.copy()
-    for column in obj_cols:
-        safe_frame[column] = safe_frame[column].astype("string")
-    return safe_frame
-
-
-# ── Tabs ──────────────────────────────────────────────────────────────────────
-st.markdown(
-    f"""
-    <div class="app-hero">
-        <h1>Groq Data Analyzer</h1>
-        <p>Currently exploring <strong>{st.session_state.get('filename', 'your dataset')}</strong>.
-        Ask a question, inspect visual patterns, or review column quality.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-tab_chat, tab_viz, tab_profile = st.tabs(["💬 Chat", "📈 Visualize", "🔍 Profile"])
-
-# ── Chat Tab ──────────────────────────────────────────────────────────────────
-with tab_chat:
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Rows", f"{df.shape[0]:,}")
-    c2.metric("Columns", df.shape[1])
-    c3.metric("Missing", int(df.isnull().sum().sum()))
-    c4.metric("Duplicates", data_profile.duplicate_rows)
-
-    with st.expander("Data preview", expanded=False):
-        st.dataframe(_safe_display(df.head(10)), use_container_width=True)
-
-    with st.expander("Suggested questions"):
-        prompt_columns = st.columns(2)
-        for i, text in enumerate(SUGGESTED_PROMPTS):
-            if prompt_columns[i % 2].button(
-                text,
-                key=f"sp_{i}",
-                use_container_width=True,
-            ):
-                st.session_state["pending_prompt"] = text
-
-    st.divider()
-
-    for msg in st.session_state["messages"]:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    user_input = st.chat_input("Ask a question about your data...")
-    prompt = st.session_state.pop("pending_prompt", None) or user_input
-
-    if prompt:
-        st.session_state["messages"].append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        with st.chat_message("assistant"):
-            try:
-                response = st.write_stream(
-                    stream_response(
-                        data_context=st.session_state["context"],
-                        messages=st.session_state["messages"],
-                        model=MODELS[selected_model],
-                        mode=selected_mode,
-                    )
-                )
-            except APIError as exc:
-                st.error(f"Groq request failed: {exc}")
-            else:
-                st.session_state["messages"].append(
-                    {"role": "assistant", "content": response}
-                )
-
-# ── Visualize Tab ─────────────────────────────────────────────────────────────
-with tab_viz:
-    if not data_profile.numeric_cols and not data_profile.categorical_cols:
-        st.info("No plottable columns found in this dataset.")
-    else:
-        if data_profile.numeric_cols:
-            st.plotly_chart(
-                numeric_distributions(df, data_profile.numeric_cols),
-                use_container_width=True,
+    _validate_model(model)
+    messages = [
+        {"role": message.role, "content": message.content}
+        for message in history[-12:]
+    ]
+    messages.append({"role": "user", "content": question})
+    try:
+        return "".join(
+            stream_response(
+                data_context=context,
+                messages=messages,
+                model=model,
+                mode=mode,
             )
-
-        if len(data_profile.numeric_cols) >= 2:
-            st.plotly_chart(
-                correlation_heatmap(df, data_profile.numeric_cols),
-                use_container_width=True,
-            )
-
-    missing_fig = missing_values_chart(df)
-    if missing_fig:
-        st.plotly_chart(missing_fig, use_container_width=True)
-    else:
-        st.success("No missing values found.")
-
-    if data_profile.categorical_cols:
-        st.subheader("Category Distribution")
-        selected_cat = st.selectbox(
-            "Select column",
-            data_profile.categorical_cols,
         )
-        st.plotly_chart(
-            top_categories(df, selected_cat),
-            use_container_width=True,
-        )
+    except APIError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Groq request failed: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-# ── Profile Tab ───────────────────────────────────────────────────────────────
-with tab_profile:
-    st.subheader(
-        f"Column Profiles — {st.session_state.get('filename', 'dataset')}"
-    )
 
-    profile_rows = [
+def _dataset_snapshot(frame: pd.DataFrame, filename: str) -> dict:
+    data_profile = profile(frame)
+    columns = [
         {
-            "Column": col.name,
-            "Type": col.dtype,
-            "Null %": f"{col.null_pct}%",
-            "Unique": col.unique_count,
-            "Samples": ", ".join(str(v) for v in col.sample_values),
+            "name": column.name,
+            "type": column.dtype,
+            "null_count": column.null_count,
+            "null_pct": column.null_pct,
+            "unique_count": column.unique_count,
+            "samples": [str(value) for value in column.sample_values],
         }
-        for col in data_profile.columns
+        for column in data_profile.columns
     ]
 
-    st.dataframe(
-        pd.DataFrame(profile_rows),
-        use_container_width=True,
-        hide_index=True,
+    numeric_charts = []
+    for column in data_profile.numeric_cols[:5]:
+        values = pd.to_numeric(frame[column], errors="coerce").dropna().head(32)
+        numeric_charts.append(
+            {
+                "name": column,
+                "values": [
+                    float(value)
+                    for value in values.tolist()
+                    if math.isfinite(float(value))
+                ],
+            }
+        )
+
+    category_charts = []
+    for column in data_profile.categorical_cols[:4]:
+        counts = frame[column].dropna().astype(str).value_counts().head(6)
+        category_charts.append(
+            {
+                "name": column,
+                "items": [
+                    {"label": str(label), "value": int(count)}
+                    for label, count in counts.items()
+                ],
+            }
+        )
+
+    missing_columns = [
+        {"label": str(column), "value": int(count)}
+        for column, count in frame.isnull().sum().items()
+        if count
+    ]
+    preview = frame.head(12).astype("string").fillna("").to_dict(orient="records")
+    return {
+        "loaded": True,
+        "filename": filename,
+        "rows": int(frame.shape[0]),
+        "columns_count": int(frame.shape[1]),
+        "missing": int(frame.isnull().sum().sum()),
+        "duplicates": data_profile.duplicate_rows,
+        "columns": columns,
+        "preview": preview,
+        "charts": {
+            "numeric": numeric_charts,
+            "categories": category_charts,
+            "missing": sorted(
+                missing_columns,
+                key=lambda item: item["value"],
+                reverse=True,
+            )[:8],
+        },
+    }
+
+
+@app.get("/")
+def home():
+    return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    try:
+        indexed_documents = list_indexed_documents()
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not read the local knowledge index: {exc}",
+        ) from exc
+    return {
+        "status": "ok",
+        "ai_key_configured": bool(GROQ_API_KEY),
+        "models": list(MODELS.values()),
+        "document_count": len(indexed_documents),
+        "dataset_loaded": active_dataframe is not None,
+    }
+
+
+@app.get("/api/documents")
+def documents():
+    try:
+        return {"documents": list_indexed_documents()}
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not read the local knowledge index: {exc}",
+        ) from exc
+
+
+@app.post("/api/documents/index")
+def index_uploaded_documents(files: list[UploadFile] = File(...)):
+    if not files:
+        raise HTTPException(status_code=400, detail="Choose at least one document.")
+    if len(files) > MAX_DOCUMENT_COUNT:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Upload no more than {MAX_DOCUMENT_COUNT} documents at once.",
+        )
+
+    prepared_files = []
+    for uploaded in files:
+        filename = _safe_filename(uploaded.filename)
+        content = uploaded.file.read(MAX_FILE_BYTES + 1)
+        if len(content) > MAX_FILE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"{filename} exceeds the 20 MB upload limit.",
+            )
+        prepared_files.append((filename, content))
+
+    try:
+        indexed = index_documents(prepared_files)
+        document_list = list_indexed_documents()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (ImportError, OSError, sqlite3.Error) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not update the local document index: {exc}",
+        ) from exc
+    return {"indexed": indexed, "documents": document_list}
+
+
+@app.post("/api/knowledge/ask")
+def ask_knowledge(request: KnowledgeRequest):
+    _validate_model(request.model)
+    try:
+        sources = retrieve_documents(request.question, top_k=request.top_k)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except sqlite3.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not search the local document index: {exc}",
+        ) from exc
+
+    if not sources:
+        return {
+            "answer": "I couldn't find relevant passages in the indexed documents. Try different keywords or add more documents.",
+            "sources": [],
+        }
+
+    context = "\n\n---\n\n".join(
+        f"[{source['source']}, page {source['page']}]\n{source['text']}"
+        for source in sources
     )
+    answer = _run_completion(
+        context=context,
+        question=request.question,
+        history=request.history,
+        model=request.model,
+        mode="Knowledge Copilot",
+    )
+    return {"answer": answer, "sources": sources}
+
+
+@app.get("/api/data")
+def current_dataset():
+    if active_dataframe is None or active_filename is None:
+        return {"loaded": False}
+    return _dataset_snapshot(active_dataframe, active_filename)
+
+
+@app.post("/api/data/upload")
+def upload_dataset(file: UploadFile = File(...)):
+    global active_dataframe, active_filename
+
+    filename = _safe_filename(file.filename)
+    if Path(filename).suffix.lower() not in {".csv", ".xlsx", ".xls", ".json"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a CSV, Excel, or JSON dataset.",
+        )
+    content = file.file.read(MAX_DATASET_BYTES + 1)
+    if len(content) > MAX_DATASET_BYTES:
+        raise HTTPException(status_code=413, detail="Dataset exceeds the 20 MB limit.")
+    try:
+        frame = load_file(MemoryUpload(filename, content))
+    except (ValueError, UnicodeDecodeError, OSError, ImportError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    active_dataframe = frame
+    active_filename = filename
+    return _dataset_snapshot(frame, filename)
+
+
+@app.post("/api/data/ask")
+def ask_data(request: DataChatRequest):
+    if active_dataframe is None:
+        raise HTTPException(status_code=409, detail="Upload a dataset first.")
+    _validate_model(request.model)
+    answer = _run_completion(
+        context=build_context(active_dataframe),
+        question=request.question,
+        history=request.history,
+        model=request.model,
+        mode=request.mode,
+    )
+    return {"answer": answer}
