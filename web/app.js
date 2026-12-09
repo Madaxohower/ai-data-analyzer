@@ -4,6 +4,7 @@ const state = {
   dataHistory: [],
   dataset: null,
   documents: [],
+  briefingResult: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -34,6 +35,7 @@ function setPage(name) {
     overview: "Overview",
     knowledge: "Knowledge base",
     data: "Data workspace",
+    briefing: "Briefing studio",
     settings: "Settings",
   };
   const nextPage = pageNames[name] ? name : "overview";
@@ -44,6 +46,10 @@ function setPage(name) {
   history.replaceState(null, "", `#${nextPage}`);
   if (nextPage === "knowledge") loadDocuments();
   if (nextPage === "data") loadCurrentDataset();
+  if (nextPage === "briefing") {
+    loadDocuments();
+    loadCurrentDataset();
+  }
 }
 
 function setStatus(text, kind = "") {
@@ -110,6 +116,7 @@ function createDocumentRow(filename) {
 
 function renderDocumentLists(documents) {
   state.documents = documents;
+  updateBriefingSourceAvailability();
   $("#nav-document-count").textContent = formatNumber(documents.length);
   $("#document-count-pill").textContent = formatNumber(documents.length);
 
@@ -150,10 +157,216 @@ async function loadDocuments() {
   }
 }
 
+function splitMarkdownRow(row) {
+  const text = row.trim().replace(/^\|/, "").replace(/\|$/, "");
+  const cells = [];
+  let cell = "";
+  let escaped = false;
+  for (const character of text) {
+    if (escaped) {
+      if (character !== "|" && character !== "\\") cell += "\\";
+      cell += character;
+      escaped = false;
+    } else if (character === "\\") {
+      escaped = true;
+    } else if (character === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+  if (escaped) cell += "\\";
+  cells.push(cell.trim());
+  return cells;
+}
+
+function renderInlineMarkdown(parent, text) {
+  const tokenPattern = /(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\*[^*\n]+\*|_[^_\n]+_|<br\s*\/?>)/gi;
+  let position = 0;
+  for (const match of text.matchAll(tokenPattern)) {
+    if (match.index > position) {
+      parent.append(document.createTextNode(text.slice(position, match.index)));
+    }
+    const token = match[0];
+    if (/^<br\s*\/?>$/i.test(token)) {
+      parent.append(document.createElement("br"));
+    } else {
+      let tagName = "em";
+      let markerLength = 1;
+      if (token.startsWith("**") || token.startsWith("__")) {
+        tagName = "strong";
+        markerLength = 2;
+      } else if (token.startsWith("`")) {
+        tagName = "code";
+      }
+      const element = document.createElement(tagName);
+      element.textContent = token.slice(markerLength, token.length - markerLength);
+      parent.append(element);
+    }
+    position = match.index + token.length;
+  }
+  if (position < text.length) {
+    parent.append(document.createTextNode(text.slice(position)));
+  }
+}
+
+function isTableSeparator(line) {
+  const cells = splitMarkdownRow(line);
+  return cells.length > 1 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function renderTableCell(cell, align = "") {
+  const element = document.createElement("td");
+  if (align) element.style.textAlign = align;
+  cell.split(/<br\s*\/?>/i).forEach((line, index) => {
+    if (index) element.append(document.createElement("br"));
+    renderInlineMarkdown(element, line.trim());
+  });
+  return element;
+}
+
+function renderMarkdownTable(lines, container) {
+  const headers = splitMarkdownRow(lines[0]);
+  const alignments = splitMarkdownRow(lines[1]).map((cell) => {
+    if (cell.startsWith(":") && cell.endsWith(":")) return "center";
+    if (cell.endsWith(":")) return "right";
+    if (cell.startsWith(":")) return "left";
+    return "";
+  });
+  const wrapper = document.createElement("div");
+  wrapper.className = "markdown-table-wrap";
+  container.classList.add("has-markdown-table");
+  const table = document.createElement("table");
+  table.className = "chat-markdown-table";
+  const head = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  headers.forEach((header, index) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    if (alignments[index]) cell.style.textAlign = alignments[index];
+    renderInlineMarkdown(cell, header);
+    headerRow.append(cell);
+  });
+  head.append(headerRow);
+  const body = document.createElement("tbody");
+  lines.slice(2).forEach((line) => {
+    const values = splitMarkdownRow(line);
+    const row = document.createElement("tr");
+    headers.forEach((_, index) => {
+      row.append(renderTableCell(values[index] || "", alignments[index]));
+    });
+    body.append(row);
+  });
+  table.append(head, body);
+  wrapper.append(table);
+  container.append(wrapper);
+}
+
+function renderMarkdown(container, markdown) {
+  if (typeof markdown !== "string") {
+    throw new TypeError("Assistant response must be text.");
+  }
+  container.replaceChildren();
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*```/.test(line)) {
+      const codeLines = [];
+      index += 1;
+      while (index < lines.length && !/^\s*```/.test(lines[index])) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeLines.join("\n");
+      pre.append(code);
+      container.append(pre);
+      continue;
+    }
+
+    if (index + 1 < lines.length && line.includes("|") && isTableSeparator(lines[index + 1])) {
+      const tableLines = [line, lines[index + 1]];
+      index += 2;
+      while (index < lines.length && lines[index].trim() && lines[index].includes("|")) {
+        tableLines.push(lines[index]);
+        index += 1;
+      }
+      renderMarkdownTable(tableLines, container);
+      continue;
+    }
+
+    const heading = line.match(/^\s{0,3}(#{1,3})\s+(.+)$/);
+    if (heading) {
+      const element = document.createElement(`h${heading[1].length + 1}`);
+      renderInlineMarkdown(element, heading[2].replace(/\s+#+\s*$/, ""));
+      container.append(element);
+      index += 1;
+      continue;
+    }
+
+    if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      container.append(document.createElement("hr"));
+      index += 1;
+      continue;
+    }
+
+    const listItem = line.match(/^\s{0,3}([-*+]|\d+[.)])\s+(.+)$/);
+    if (listItem) {
+      const ordered = /^\d/.test(listItem[1]);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      while (index < lines.length) {
+        const item = lines[index].match(/^\s{0,3}([-*+]|\d+[.)])\s+(.+)$/);
+        if (!item || /^\d/.test(item[1]) !== ordered) break;
+        const element = document.createElement("li");
+        renderInlineMarkdown(element, item[2]);
+        list.append(element);
+        index += 1;
+      }
+      container.append(list);
+      continue;
+    }
+
+    const paragraphLines = [line.trim()];
+    index += 1;
+    while (
+      index < lines.length
+      && lines[index].trim()
+      && !/^\s*```/.test(lines[index])
+      && !/^\s{0,3}#{1,3}\s+/.test(lines[index])
+      && !/^\s{0,3}(?:[-*+]|\d+[.)])\s+/.test(lines[index])
+      && !(index + 1 < lines.length && lines[index].includes("|") && isTableSeparator(lines[index + 1]))
+    ) {
+      paragraphLines.push(lines[index].trim());
+      index += 1;
+    }
+    const paragraph = document.createElement("p");
+    renderInlineMarkdown(paragraph, paragraphLines.join(" "));
+    container.append(paragraph);
+  }
+}
+
+function assistantAnswer(payload) {
+  if (!payload || typeof payload.answer !== "string") {
+    throw new Error("The AI service returned an unexpected response. Please try again.");
+  }
+  return payload.answer;
+}
+
 function appendMessage(container, role, content, sources = []) {
   const bubble = document.createElement("div");
   bubble.className = `chat-bubble ${role}`;
-  bubble.textContent = content;
+  if (role === "assistant") renderMarkdown(bubble, content);
+  else bubble.textContent = content;
   if (sources.length) {
     const citations = document.createElement("div");
     citations.className = "citation-list";
@@ -203,8 +416,9 @@ async function askKnowledge(question) {
         history: priorHistory,
       }),
     });
+    const answer = assistantAnswer(result);
     pending.classList.remove("typing-indicator");
-    pending.textContent = result.answer;
+    renderMarkdown(pending, answer);
     if (result.sources?.length) {
       const citations = document.createElement("div");
       citations.className = "citation-list";
@@ -218,7 +432,7 @@ async function askKnowledge(question) {
     }
     state.knowledgeHistory.push(
       { role: "user", content: prompt },
-      { role: "assistant", content: result.answer },
+      { role: "assistant", content: answer },
     );
     state.knowledgeHistory = state.knowledgeHistory.slice(-20);
   } catch (error) {
@@ -404,8 +618,7 @@ function renderBars(items) {
   return list;
 }
 
-function renderCharts(charts) {
-  const grid = $("#chart-grid");
+function renderCharts(charts, grid = $("#chart-grid")) {
   grid.replaceChildren();
   let chartCount = 0;
 
@@ -448,6 +661,7 @@ function renderCharts(charts) {
 
 function renderDataset(snapshot, fileSize = null) {
   state.dataset = snapshot;
+  updateBriefingSourceAvailability();
   $("#dataset-empty").classList.add("hidden");
   $("#dataset-dashboard").classList.remove("hidden");
   $("#dataset-filename").textContent = snapshot.filename;
@@ -464,10 +678,173 @@ function renderDataset(snapshot, fileSize = null) {
   renderPreview(snapshot.preview || []);
 }
 
+function updateBriefingSourceAvailability() {
+  const documentsInput = $("#briefing-use-documents");
+  const datasetInput = $("#briefing-use-dataset");
+  if (!documentsInput || !datasetInput) return;
+
+  const hasDocuments = state.documents.length > 0;
+  const hasDataset = Boolean(state.dataset);
+  documentsInput.disabled = !hasDocuments;
+  datasetInput.disabled = !hasDataset;
+  if (!hasDocuments) documentsInput.checked = false;
+  if (!hasDataset) datasetInput.checked = false;
+
+  $("#briefing-doc-status").textContent = hasDocuments
+    ? `${formatNumber(state.documents.length)} indexed document${state.documents.length === 1 ? "" : "s"} available`
+    : "Index documents in Knowledge base first";
+  $("#briefing-data-status").textContent = hasDataset
+    ? `${state.dataset.filename} · ${formatNumber(state.dataset.rows)} rows`
+    : "Upload a dataset in Data workspace first";
+}
+
+function renderBriefingResult(result) {
+  state.briefingResult = result;
+  $("#briefing-result-title").textContent = result.title;
+  const createdAt = new Date(result.created_at);
+  const dateLabel = Number.isNaN(createdAt.getTime())
+    ? "Just created"
+    : `Created ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(createdAt)}`;
+  const sourceLabels = [];
+  if (result.included.documents) sourceLabels.push("Knowledge base");
+  if (result.included.dataset) sourceLabels.push("Dataset");
+  $("#briefing-result-meta").textContent = `${dateLabel} · ${sourceLabels.join(" + ")}`;
+  $("#briefing-result-objective").textContent = `Objective: ${result.objective}`;
+
+  const answer = assistantAnswer({ answer: result.answer });
+  renderMarkdown($("#briefing-answer"), answer);
+
+  const datasetPanel = $("#briefing-dataset");
+  if (result.dataset && result.included.dataset) {
+    datasetPanel.classList.remove("hidden");
+    $("#briefing-dataset-name").textContent = result.dataset.filename;
+    const metrics = [
+      ["Rows", formatNumber(result.dataset.rows)],
+      ["Columns", formatNumber(result.dataset.columns_count)],
+      ["Missing cells", formatNumber(result.dataset.missing)],
+      ["Duplicate rows", formatNumber(result.dataset.duplicates)],
+    ];
+    const metricsContainer = $("#briefing-data-metrics");
+    metricsContainer.replaceChildren();
+    metrics.forEach(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "briefing-data-metric";
+      const number = document.createElement("strong");
+      number.textContent = value;
+      const caption = document.createElement("small");
+      caption.textContent = label;
+      card.append(number, caption);
+      metricsContainer.append(card);
+    });
+    renderCharts(result.dataset.charts || {}, $("#briefing-chart-grid"));
+  } else {
+    datasetPanel.classList.add("hidden");
+  }
+
+  const citationPanel = $("#briefing-citations");
+  const citationList = $("#briefing-citation-list");
+  citationList.replaceChildren();
+  if (result.sources.length) {
+    result.sources.forEach((source) => {
+      const item = document.createElement("li");
+      item.textContent = `${source.source}, page ${source.page}`;
+      citationList.append(item);
+    });
+    citationPanel.classList.remove("hidden");
+  } else {
+    citationPanel.classList.add("hidden");
+  }
+  $("#briefing-result").classList.remove("hidden");
+}
+
+async function generateBriefing() {
+  const form = $("#briefing-form");
+  const button = $("#briefing-generate");
+  const includeDocuments = $("#briefing-use-documents").checked;
+  const includeDataset = $("#briefing-use-dataset").checked;
+  if (!includeDocuments && !includeDataset) {
+    showToast("Choose at least one available source for the briefing.", "error");
+    return;
+  }
+
+  button.disabled = true;
+  $("#briefing-progress").classList.remove("hidden");
+  $("#briefing-result").classList.add("hidden");
+  try {
+    const result = await api("/api/briefings/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: $("#briefing-title").value.trim(),
+        objective: $("#briefing-objective").value.trim(),
+        model: state.model,
+        include_documents: includeDocuments,
+        include_dataset: includeDataset,
+      }),
+    });
+    renderBriefingResult(result);
+    showToast("Briefing created. Review the evidence before sharing.", "success");
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    button.disabled = false;
+    $("#briefing-progress").classList.add("hidden");
+  }
+}
+
+function downloadBriefing() {
+  if (!state.briefingResult) return;
+  const result = state.briefingResult;
+  const lines = [
+    `# ${result.title}`,
+    "",
+    `*Created ${new Date(result.created_at).toLocaleString()}*`,
+    "",
+    "## Objective",
+    result.objective,
+    "",
+    "## Briefing",
+    result.answer,
+  ];
+  if (result.dataset) {
+    lines.push(
+      "",
+      "## Dataset at a glance",
+      `- File: ${result.dataset.filename}`,
+      `- Rows: ${result.dataset.rows}`,
+      `- Columns: ${result.dataset.columns_count}`,
+      `- Missing cells: ${result.dataset.missing}`,
+      `- Duplicate rows: ${result.dataset.duplicates}`,
+    );
+  }
+  if (result.sources.length) {
+    lines.push("", "## Document sources");
+    result.sources.forEach((source) => lines.push(`- ${source.source}, page ${source.page}`));
+  }
+
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const link = document.createElement("a");
+  const filename = result.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "briefing";
+  link.href = URL.createObjectURL(blob);
+  link.download = `${filename}.md`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 async function loadCurrentDataset() {
   try {
     const result = await api("/api/data");
-    if (result.loaded) renderDataset(result);
+    if (result.loaded) {
+      renderDataset(result);
+    } else {
+      state.dataset = null;
+      updateBriefingSourceAvailability();
+    }
   } catch (error) {
     showToast(error.message, "error");
   }
@@ -480,6 +857,7 @@ async function uploadDataset(file) {
   try {
     const result = await api("/api/data/upload", { method: "POST", body: formData });
     renderDataset(result, file.size);
+    updateBriefingSourceAvailability();
     showToast(`${file.name} is ready to explore.`, "success");
   } catch (error) {
     showToast(error.message, "error");
@@ -523,11 +901,12 @@ async function askData(question) {
         history: priorHistory,
       }),
     });
+    const answer = assistantAnswer(result);
     pending.classList.remove("typing-indicator");
-    pending.textContent = result.answer;
+    renderMarkdown(pending, answer);
     state.dataHistory.push(
       { role: "user", content: prompt },
-      { role: "assistant", content: result.answer },
+      { role: "assistant", content: answer },
     );
     state.dataHistory = state.dataHistory.slice(-20);
   } catch (error) {
@@ -554,6 +933,13 @@ $("#data-question").addEventListener("keydown", (event) => {
 $$("[data-data-question]").forEach((button) => {
   button.addEventListener("click", () => askData(button.dataset.dataQuestion));
 });
+
+$("#briefing-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  generateBriefing();
+});
+$("#briefing-print").addEventListener("click", () => window.print());
+$("#briefing-download").addEventListener("click", downloadBriefing);
 
 $$("[data-page]").forEach((button) => {
   button.addEventListener("click", () => setPage(button.dataset.page));
@@ -599,7 +985,7 @@ async function initialize() {
   }
 
   const requestedPage = location.hash.slice(1);
-  if (["overview", "knowledge", "data", "settings"].includes(requestedPage)) {
+  if (["overview", "knowledge", "data", "briefing", "settings"].includes(requestedPage)) {
     setPage(requestedPage);
   }
 }

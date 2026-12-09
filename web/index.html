@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#111827">
     <meta name="description" content="A private workspace for company knowledge and business data.">
     <title>InsightHub — Business intelligence workspace</title>
-    <link rel="stylesheet" href="/assets/styles.css">
-    <script src="/assets/app.js" defer></script>
+    <link rel="stylesheet" href="/assets/styles.css?v=briefing-studio-2">
+    <script src="/assets/app.js?v=briefing-studio-2" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -49,6 +49,12 @@
               <svg viewBox="0 0 24 24"><path d="M4 19.5V4.5M4 19.5h16"/><path d="m7 15 3.5-4 3 2 4.5-6"/></svg>
             </span>
             <span>Data workspace</span>
+          </button>
+          <button class="nav-item" type="button" data-page="briefing">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15h6M9 18h4"/></svg>
+            </span>
+            <span>Briefing studio</span>
           </button>
 
           <div class="nav-label nav-label-spaced">PREFERENCES</div>
@@ -96,9 +102,9 @@
           <section class="page active" id="page-overview">
             <div class="page-heading overview-heading">
               <div>
-                <div class="eyebrow"><span class="eyebrow-line"></span> BUSINESS INTELLIGENCE</div>
-                <h1>Your business,<br><span class="heading-accent">understood.</span></h1>
-                <p class="page-lead">Bring company knowledge and operational data together. Ask better questions, find clear answers.</p>
+                <div class="eyebrow"><span class="eyebrow-line"></span> EVIDENCE-LED INTELLIGENCE</div>
+                <h1>Find the signal.<br><span class="heading-accent">Understand why.</span></h1>
+                <p class="page-lead">One workspace for grounded answers across documents and practical analysis across datasets.</p>
               </div>
               <div class="date-chip"><span class="date-icon">◷</span><span id="current-date">Your workspace today</span></div>
             </div>
@@ -106,18 +112,46 @@
             <div class="welcome-banner">
               <div class="banner-glow"></div>
               <div class="banner-copy">
-                <span class="banner-kicker"><span class="sparkle">✦</span> YOUR AI WORKSPACE</span>
-                <h2>Make the next decision<br>with confidence.</h2>
-                <p>Search trusted company documents or uncover the story hidden in your data.</p>
+                <span class="banner-kicker"><span class="sparkle">✦</span> THE INSIGHT PIPELINE</span>
+                <h2>Evidence in.<br>Clarity out.</h2>
+                <p>Connect trusted documents to cited answers, and business data to patterns you can act on.</p>
                 <div class="banner-actions">
-                  <button class="button button-light" type="button" data-go-page="knowledge">Explore knowledge <span>→</span></button>
-                  <button class="button button-outline-light" type="button" data-go-page="data">Analyze data</button>
+                  <button class="button button-light" type="button" data-go-page="knowledge">Search documents <span>→</span></button>
+                  <button class="button button-outline-light" type="button" data-go-page="data">Explore data</button>
                 </div>
               </div>
-              <div class="banner-art" aria-hidden="true">
-                <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-                <div class="orbit-core"><span>✦</span></div>
-                <span class="orbit-node node-a">RAG</span><span class="orbit-node node-b">NLP</span><span class="orbit-node node-c">AI</span>
+              <div class="signal-map" aria-hidden="true">
+                <div class="signal-map-heading"><span>HOW INSIGHT TAKES SHAPE</span><span>01 — 03</span></div>
+                <svg class="signal-connectors" viewBox="0 0 390 176" preserveAspectRatio="none">
+                  <path class="signal-path" d="M122 54 C151 54 151 75 174 82"></path>
+                  <path class="signal-path" d="M122 129 C151 129 151 108 174 101"></path>
+                  <path class="signal-path signal-path-output" d="M247 91 C267 91 267 91 284 91"></path>
+                  <path class="signal-flow" d="M122 54 C151 54 151 75 174 82"></path>
+                  <path class="signal-flow" d="M122 129 C151 129 151 108 174 101"></path>
+                  <path class="signal-flow signal-flow-output" d="M247 91 C267 91 267 91 284 91"></path>
+                </svg>
+                <div class="signal-source signal-documents">
+                  <span class="source-glyph">DOC</span>
+                  <span><strong>Trusted sources</strong><small>Policies · reports</small></span>
+                  <i></i>
+                </div>
+                <div class="signal-source signal-dataset">
+                  <span class="source-glyph source-glyph-data">CSV</span>
+                  <span><strong>Business data</strong><small>Rows · patterns</small></span>
+                  <i></i>
+                </div>
+                <div class="signal-engine">
+                  <span class="engine-orbit"></span>
+                  <span class="engine-star">✳</span>
+                  <strong>INSIGHT</strong>
+                  <small>retrieve · analyze</small>
+                </div>
+                <div class="signal-answer">
+                  <span class="answer-mark">↗</span>
+                  <strong>Clear direction</strong>
+                  <small>with evidence</small>
+                </div>
+                <div class="signal-map-footer"><span>LOCAL SOURCES</span><span>GROUNDED OUTPUT</span></div>
               </div>
             </div>
 
@@ -159,6 +193,13 @@
                   <svg viewBox="0 0 24 24"><path d="M4 19.5V4.5M4 19.5h16"/><path d="m7 15 3.5-4 3 2 4.5-6"/></svg>
                 </span>
                 <span class="action-card-copy"><strong>Explore a business dataset</strong><small>Ask questions, inspect data quality, and spot trends.</small></span>
+                <span class="action-arrow">↗</span>
+              </button>
+              <button class="action-card" type="button" data-go-page="briefing">
+                <span class="action-icon action-icon-purple">
+                  <svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15h6M9 18h4"/></svg>
+                </span>
+                <span class="action-card-copy"><strong>Create a decision briefing</strong><small>Turn selected sources into a cited report you can export.</small></span>
                 <span class="action-arrow">↗</span>
               </button>
             </div>
@@ -305,6 +346,84 @@
                   </form>
                 </section>
               </div>
+            </div>
+          </section>
+
+          <section class="page" id="page-briefing">
+            <div class="page-heading compact-heading">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-line"></span> EVIDENCE TO ACTION</div>
+                <h1>Briefing studio</h1>
+                <p class="page-lead">Bring your indexed documents and dataset together in a clear, evidence-led report.</p>
+              </div>
+              <span class="local-badge"><i></i> SOURCE-GROUNDED REPORTS</span>
+            </div>
+
+            <div class="briefing-layout">
+              <div class="briefing-main-column">
+                <form class="panel briefing-form" id="briefing-form">
+                  <div class="panel-heading">
+                    <div><span class="panel-overline">SET THE DIRECTION</span><h2>What should this briefing answer?</h2></div>
+                    <span class="panel-heading-icon">✦</span>
+                  </div>
+                  <label class="briefing-field">
+                    <span>Briefing title</span>
+                    <input id="briefing-title" type="text" maxlength="120" placeholder="e.g. Practicum partner readiness" required>
+                  </label>
+                  <label class="briefing-field">
+                    <span>Objective <small>Be specific about the decision or question.</small></span>
+                    <textarea id="briefing-objective" rows="4" maxlength="2000" placeholder="Summarize the current partner status, highlight upcoming expiries, and recommend what to review next." required></textarea>
+                  </label>
+                  <fieldset class="briefing-sources">
+                    <legend>Choose evidence</legend>
+                    <label class="briefing-source-option" for="briefing-use-documents">
+                      <input id="briefing-use-documents" type="checkbox" checked>
+                      <span class="briefing-source-mark">DOC</span>
+                      <span class="briefing-source-copy"><strong>Knowledge base</strong><small id="briefing-doc-status">Checking indexed documents…</small></span>
+                    </label>
+                    <label class="briefing-source-option" for="briefing-use-dataset">
+                      <input id="briefing-use-dataset" type="checkbox">
+                      <span class="briefing-source-mark briefing-source-data-mark">DATA</span>
+                      <span class="briefing-source-copy"><strong>Active dataset</strong><small id="briefing-data-status">Checking active dataset…</small></span>
+                    </label>
+                  </fieldset>
+                  <p class="briefing-disclosure"><strong>Data notice:</strong> Selected document passages and dataset context are sent to Groq to draft the report. Do not include confidential or personal data.</p>
+                  <button class="button button-primary briefing-generate" id="briefing-generate" type="submit"><span>Generate briefing</span><span aria-hidden="true">→</span></button>
+                  <p class="briefing-progress hidden" id="briefing-progress" role="status" aria-live="polite">Retrieving evidence and drafting your briefing…</p>
+                </form>
+
+                <section class="panel briefing-result hidden" id="briefing-result" aria-live="polite">
+                  <div class="briefing-result-heading">
+                    <div><span class="panel-overline">YOUR BRIEFING</span><h2 id="briefing-result-title"></h2><p id="briefing-result-meta"></p><p class="briefing-objective" id="briefing-result-objective"></p></div>
+                    <div class="briefing-result-actions">
+                      <button class="button button-subtle" type="button" id="briefing-download">Download Markdown</button>
+                      <button class="button button-primary" type="button" id="briefing-print">Print / Save PDF</button>
+                    </div>
+                  </div>
+                  <div class="briefing-dataset hidden" id="briefing-dataset">
+                    <div class="briefing-data-heading"><strong id="briefing-dataset-name"></strong><span>Dataset at a glance</span></div>
+                    <div class="briefing-data-metrics" id="briefing-data-metrics"></div>
+                    <div class="chart-grid briefing-chart-grid" id="briefing-chart-grid"></div>
+                  </div>
+                  <article class="briefing-body chat-bubble assistant" id="briefing-answer"></article>
+                  <div class="briefing-citations hidden" id="briefing-citations">
+                    <strong>Document sources</strong>
+                    <ul id="briefing-citation-list"></ul>
+                  </div>
+                </section>
+              </div>
+
+              <aside class="panel briefing-guide">
+                <span class="briefing-guide-icon">✳</span>
+                <span class="panel-overline">HOW IT WORKS</span>
+                <h2>From source to decision</h2>
+                <ol class="briefing-steps">
+                  <li><span>01</span><div><strong>Choose what to use</strong><small>Pick indexed document passages, your active dataset, or both.</small></div></li>
+                  <li><span>02</span><div><strong>Set the objective</strong><small>Tell the assistant what you need to understand or decide.</small></div></li>
+                  <li><span>03</span><div><strong>Review and export</strong><small>Check the evidence, then download Markdown or save as PDF.</small></div></li>
+                </ol>
+                <div class="briefing-guide-note"><strong>Evidence first</strong><p>The draft identifies its sources and calls out gaps instead of filling them with guesses. Always verify important conclusions.</p></div>
+              </aside>
             </div>
           </section>
 

@@ -10,11 +10,14 @@ A professional business knowledge and data web application built with FastAPI an
 - **3 AI Modes** — Switch between Analyst (insights), Code Gen (Python code), and Cleaner (data quality fixes)
 - **3 Groq Models** — GPT-OSS 120B, GPT-OSS 20B, and Qwen 3.6 27B
 - **Business data visuals** — Custom SVG trend lines, category distributions, missing-value summaries, and table previews
+- **Readable AI responses** — Renders Markdown headings, lists, tables, and code in both chat workspaces
+- **Briefing Studio** — Generate evidence-grounded reports from selected indexed documents and/or the active dataset; review charts and citations, then export Markdown or print to PDF
 - **Column Profiler** — Per-column breakdown of data types, null rates, unique counts, and sample values
 - **Quick Prompts** — One-click suggested analyses
 - **Business document search (RAG)** — Index PDF, DOCX, Markdown, and text files, then ask questions answered from retrieved passages with file/page citations
 - **Local NLP retrieval** — A TF-IDF sparse-vector index ranks relevant passages locally and persists them in SQLite
 - **Custom responsive UI** — FastAPI serves a responsive frontend without Streamlit
+- **Evidence-flow dashboard** — A visual map shows how trusted documents and business data become grounded answers and practical insights
 
 ---
 
@@ -116,10 +119,13 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser. The FastAPI
 2. Open **Knowledge base**, upload PDF, DOCX, Markdown, or text documents, then select **Index documents**.
 3. Ask a question in the Knowledge chat; answers cite the source filename and page.
 4. Use the data analyst chat, visual summaries, and column profile for dataset insights.
+5. In **Briefing studio**, choose available sources, describe the decision or question, review the generated report, and download Markdown or print/save it as PDF.
+
+Briefings are generated on demand and are not saved in server history. Export a copy when you want to keep one.
 
 Example company use: index HR policies and operating procedures, then ask policy questions with citations; upload a sales export to inspect trends and data-quality issues.
 
-> **Data privacy:** Document text and the search index remain in the local `knowledge_store` directory. Retrieved passages and chat history, plus dataset context in Data chat, are sent to Groq when asking questions. Do not upload confidential or personal data. This single-user portfolio app does not provide authentication or tenant isolation.
+> **Data privacy:** Document text and the search index remain in the local `knowledge_store` directory. Retrieved passages and chat history, dataset context in Data chat, and selected document/dataset evidence in Briefing studio are sent to Groq for generation. Do not upload confidential or personal data. This single-user portfolio app does not provide authentication or tenant isolation.
 
 The SQLite search index persists locally in `knowledge_store/`. This lightweight TF-IDF retriever is designed for a portfolio/demo workspace; larger company deployments should use a managed vector database, access controls, and tenant isolation.
 
