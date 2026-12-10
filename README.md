@@ -2,6 +2,12 @@
 
 A professional business knowledge and data web application built with FastAPI and a custom HTML, CSS, and JavaScript interface. Ask grounded questions about company documents, analyze CSV/Excel/JSON data, inspect charts and data quality, all in one workspace.
 
+## Feature demo
+
+![InsightHub feature walkthrough](docs/insighthub-demo.gif)
+
+*15-second silent walkthrough using fictional sample data and demo AI responses. Configure a Groq API key to use live AI generation.*
+
 ---
 
 ## Features
